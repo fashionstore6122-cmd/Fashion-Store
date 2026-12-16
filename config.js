@@ -4,7 +4,7 @@ window.STORE_CONFIG = {
 
   // رابط الـ Web App بتاع Apps Script (من Deploy > Web app URL)
   // لو سبته فاضي، المتجر هيشتغل بالمنتجات التجريبية اللي في products.json
-  APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbx3LZzr0IDDsHvvga8arbGoto9kzyDoYR54GSAn9Yb98Ewy-cnj-MvT05A8UsIN5sPh/exec',
 
   // رقم الواتساب بيزنس بصيغة دولية من غير + ولا مسافات
   WHATSAPP: '201125598170',
