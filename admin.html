@@ -102,7 +102,7 @@ body{background:#F4EEE8}
 
     <section id="tab-orders" class="hidden">
       <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0;color:var(--burg)">آخر الطلبات</h2>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sbtn" id="selConfirmed">تحديد المؤكدة</button><button class="sbtn" id="printSel">🖨 طباعة بوالص المحدد (<span id="selCount">0</span>)</button><button class="sbtn" id="refreshOrders">تحديث</button></div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sbtn" id="mergeSel">🔗 دمج المحدد</button><button class="sbtn" id="selConfirmed">تحديد المؤكدة</button><button class="sbtn" id="printSel">🖨 طباعة بوالص المحدد (<span id="selCount">0</span>)</button><button class="sbtn" id="refreshOrders">تحديث</button></div></div>
         <p class="note" style="text-align:right">كل الطلبات وبيانات العملاء متسجلة كمان في جوجل شيت (Orders و Customers).</p>
         <div id="oList"></div></div>
     </section>
@@ -116,6 +116,7 @@ body{background:#F4EEE8}
 <script src="assets/labels.js"></script>
 <script src="assets/vendor/xlsx.mini.min.js"></script>
 <script src="assets/finance.js"></script>
+<script src="assets/orders-edit.js"></script>
 <script>
 (function(){
   const C=window.STORE_CONFIG, $=s=>document.querySelector(s);
@@ -131,6 +132,7 @@ body{background:#F4EEE8}
   }
   if(!C.APPS_SCRIPT_URL){$('#noUrl').classList.remove('hidden');return;}
   FSFinance.init({api,toast});
+  FSOrders.init({api,toast,getProducts:()=>products,reload:()=>loadOrders()});
   $('#eCat').innerHTML=C.CATEGORIES.map(c=>`<option>${esc(c)}</option>`).join('');
 
   async function start(){
@@ -221,12 +223,14 @@ body{background:#F4EEE8}
       $('#oList').innerHTML=orders.map(o=>`<div class="order"><div class="top"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="osel" value="${esc(o.order_id)}"><b>${esc(o.order_id)} — ${esc(o.customer_name)}</b></label><span>${esc(new Date(o.date).toLocaleString('ar-EG'))}</span></div>
         <div>📱 <a href="https://wa.me/2${esc(String(o.phone).replace(/\D/g,''))}" target="_blank" rel="noopener">${esc(o.phone)}</a> · ${esc(o.governorate)} · ${esc(o.payment)}${o.payment_status?` <span class="pill ${o.payment_status==='عند الاستلام'?'hid':o.payment_status==='مدفوع بالكامل'?'ok':'out'}">${esc(o.payment_status)}</span>`:''}</div>
         <div style="color:var(--muted)">${esc(o.address)}</div><pre>${esc(o.items)}</pre>
-        <div class="top"><b>الإجمالي: ${esc(o.total)} ج.م</b><span style="display:flex;gap:6px"><button class="sbtn" data-close="${esc(o.order_id)}" style="${o.outcome?'':'border-color:var(--burg);color:var(--burg)'}">${o.outcome?'✏️ تعديل القفل':'💰 قفل الطلب'}</button><button class="sbtn" data-label="${esc(o.order_id)}">🖨 بوليصة</button><select data-status="${esc(o.order_id)}" data-pay="${esc(o.payment_status||'')}" style="font-family:inherit;padding:5px;border-radius:8px">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></span></div>
+        <div class="top"><b>الإجمالي: ${esc(o.total)} ج.م</b><span style="display:flex;gap:6px">${!o.outcome&&o.status!=='ملغي'?`<button class="sbtn" data-edit-order="${esc(o.order_id)}">✏️ تعديل</button>`:''}<button class="sbtn" data-close="${esc(o.order_id)}" style="${o.outcome?'':'border-color:var(--burg);color:var(--burg)'}">${o.outcome?'✏️ تعديل القفل':'💰 قفل الطلب'}</button><button class="sbtn" data-label="${esc(o.order_id)}">🖨 بوليصة</button><select data-status="${esc(o.order_id)}" data-pay="${esc(o.payment_status||'')}" style="font-family:inherit;padding:5px;border-radius:8px">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></span></div>
         ${o.payment_status&&o.payment_status!=='عند الاستلام'?`<div class="paybox"><span>${o.paid_amount!==''&&o.paid_amount!=null?`وصل: <b>${esc(o.paid_amount)} ج.م</b> — `:''}راجع تطبيق InstaPay/المحفظة واكتب المبلغ اللي وصل فعلًا:</span>
           <input type="number" min="0" inputmode="numeric" id="amt-${esc(o.order_id)}" placeholder="${esc(o.total)}"><button class="sbtn" data-confirm="${esc(o.order_id)}">تأكيد</button></div>`:''}${FSFinance.summary(o)}</div>`).join('')||'مفيش طلبات لسه.';
     }catch(e){$('#oList').textContent=e.message;}
   }
   $('#refreshOrders').onclick=loadOrders;
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-edit-order]');if(!b)return;const o=ordersCache.find(z=>String(z.order_id)===b.dataset.editOrder);if(o)FSOrders.edit(o);});
+  $('#mergeSel').onclick=()=>{const ids=selIds();FSOrders.merge(ordersCache.filter(o=>ids.includes(String(o.order_id))));};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-close]');if(!b)return;const o=ordersCache.find(z=>String(z.order_id)===b.dataset.close);if(o)FSFinance.openClose(o,loadOrders);});
   const selIds=()=>[...document.querySelectorAll('.osel:checked')].map(x=>x.value);
   const updSel=()=>{$('#selCount').textContent=selIds().length;};
