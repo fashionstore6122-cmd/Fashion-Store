@@ -19,6 +19,9 @@
   }
   const track = (ev, data, opts) => { try { if (PIX && window.fbq) fbq('track', ev, data || {}, opts || {}); } catch (e) {} };
   const viewed = new Set();
+  const pingWa = id => { if (!C.APPS_SCRIPT_URL || !id) return; try { fetch(C.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'waSent', order_id: id }) }); } catch (e) {} };
+  let pendingPay = null; // order id while the payment screen is open and WhatsApp not sent yet
+  window.addEventListener('beforeunload', e => { if (pendingPay) { e.preventDefault(); e.returnValue = 'لسه ما بعتيش الطلب على واتساب'; return e.returnValue; } });
 
   let products = [];
   let cat = 'الكل';
@@ -251,6 +254,7 @@
     const kind = payKind(o.payment);
     if (kind === 'cod' || !payReady(kind)) {
       toast('تمام! هيتفتح الواتساب دلوقتي — دوسي إرسال');
+      pingWa(o.order_id);
       setTimeout(() => { location.href = waLink(msg); }, 350);
       return;
     }
@@ -283,17 +287,21 @@
       ${rows}
       ${open}
       <ol class="steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>
-      <a class="btn btn-wa btn-block" href="${waLink(paidMsg)}" id="paidBtn"><svg><use href="#i-wa"/></svg> حوّلت — ابعتي الطلب والسكرين على واتساب</a>
-      <a class="btn btn-ghost btn-block" style="margin-top:10px" href="${waLink(laterMsg)}">هحوّل بعدين — ابعتي الطلب دلوقتي</a>
+      <div class="must">⚠️ مهم: طلبك مش هيتأكد غير لما تبعتيه لنا على واتساب من الزرار ده</div>
+      <a class="btn btn-wa btn-block" href="${waLink(paidMsg)}" id="paidBtn" data-wa="${esc(o.order_id)}"><svg><use href="#i-wa"/></svg> حوّلت — ابعتي الطلب والسكرين على واتساب</a>
+      <a class="btn btn-ghost btn-block" style="margin-top:10px" href="${waLink(laterMsg)}" data-wa="${esc(o.order_id)}">هحوّل بعدين — ابعتي الطلب دلوقتي</a>
       <p class="note">بعد ما الواتساب يفتح: دوسي إرسال، وبعدها دوسي 📎 وابعتي صورة السكرين. الطلب بيتأكد ويتشحن بعد ما المبلغ كامل (${total} ج.م) يوصل حسابنا.</p>
     </div>`;
     open_('#payModal');
+    pendingPay = o.order_id;
   }
 
   /* ---------- overlays ---------- */
   function open_(s) { open(s); }
   function open(sel) { $(sel).classList.add('open'); $('#overlay').classList.add('open'); document.body.style.overflow = 'hidden'; }
   function close() {
+    if (pendingPay && document.querySelector('#payModal.open') && !confirm('لسه ما بعتيش الطلب على واتساب — طلبك مش هيتأكد غير لما يوصلنا. تقفلي برضه؟')) return;
+    if (document.querySelector('#payModal.open')) pendingPay = null;
     document.querySelectorAll('.modal.open,.drawer.open').forEach(e => e.classList.remove('open'));
     $('#overlay').classList.remove('open'); document.body.style.overflow = '';
     if (location.hash.startsWith('#p=')) history.replaceState(null, '', location.pathname + location.search);
@@ -323,6 +331,7 @@
     if (t.hasAttribute('data-close')) { close(); return; }
   });
   ['#fab', '#hdrWa'].forEach(s => $(s).addEventListener('click', () => track('Contact')));
+  document.addEventListener('click', e => { const w = e.target.closest('[data-wa]'); if (w) { pingWa(w.dataset.wa); pendingPay = null; } }, true);
   $('#overlay').addEventListener('click', close);
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) close(); }));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });

@@ -176,6 +176,8 @@ a{color:inherit}
 .steps{padding-inline-start:20px;margin:16px 0;font-size:14px;color:#4b4245}
 .steps li{margin:6px 0}
 
+.must{background:#FFF4E5;border:1.5px solid #F5C98B;color:#7A4A00;border-radius:10px;padding:10px 12px;font-size:14px;font-weight:700;margin:14px 0 10px;text-align:center}
+
 /* coming soon */
 .soon-dot{font-size:10px;background:var(--coral);color:#fff;border-radius:999px;padding:1px 7px;margin-inline-start:6px;vertical-align:2px}
 .chip.active .soon-dot{background:#fff;color:var(--burg)}

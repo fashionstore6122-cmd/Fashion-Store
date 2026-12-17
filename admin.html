@@ -38,6 +38,8 @@ body{background:#F4EEE8}
 .order{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;font-size:14px}
 .order pre{white-space:pre-wrap;font-family:inherit;margin:8px 0;background:var(--cream);padding:10px;border-radius:8px;font-size:13px}
 .order .top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.nowa{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0;padding:8px 10px;border-radius:10px;background:#FDECEA;border:1px solid #F3B8B0;color:#8A1C12;font-size:13px;font-weight:700}
+.nowa a{text-decoration:none;color:#1D7A46;border-color:#9FD5B3}
 .paybox{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;padding:10px;border-radius:10px;background:#FFF4E5;font-size:13px}
 .paybox input{width:110px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-family:inherit}
 .hidden{display:none!important}
@@ -102,7 +104,7 @@ body{background:#F4EEE8}
 
     <section id="tab-orders" class="hidden">
       <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0;color:var(--burg)">آخر الطلبات</h2>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sbtn" id="mergeSel">🔗 دمج المحدد</button><button class="sbtn" id="selConfirmed">تحديد المؤكدة</button><button class="sbtn" id="printSel">🖨 طباعة بوالص المحدد (<span id="selCount">0</span>)</button><button class="sbtn" id="refreshOrders">تحديث</button></div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sbtn" id="onlyNoWa">⚠️ ما وصلتش واتساب</button><button class="sbtn" id="mergeSel">🔗 دمج المحدد</button><button class="sbtn" id="selConfirmed">تحديد المؤكدة</button><button class="sbtn" id="printSel">🖨 طباعة بوالص المحدد (<span id="selCount">0</span>)</button><button class="sbtn" id="refreshOrders">تحديث</button></div></div>
         <p class="note" style="text-align:right">كل الطلبات وبيانات العملاء متسجلة كمان في جوجل شيت (Orders و Customers).</p>
         <div id="oList"></div></div>
     </section>
@@ -222,14 +224,26 @@ body{background:#F4EEE8}
       ordersCache=orders;
       $('#oList').innerHTML=orders.map(o=>`<div class="order"><div class="top"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="osel" value="${esc(o.order_id)}"><b>${esc(o.order_id)} — ${esc(o.customer_name)}</b></label><span>${esc(new Date(o.date).toLocaleString('ar-EG'))}</span></div>
         <div>📱 <a href="https://wa.me/2${esc(String(o.phone).replace(/\D/g,''))}" target="_blank" rel="noopener">${esc(o.phone)}</a> · ${esc(o.governorate)} · ${esc(o.payment)}${o.payment_status?` <span class="pill ${o.payment_status==='عند الاستلام'?'hid':o.payment_status==='مدفوع بالكامل'?'ok':'out'}">${esc(o.payment_status)}</span>`:''}</div>
-        <div style="color:var(--muted)">${esc(o.address)}</div><pre>${esc(o.items)}</pre>
+        <div style="color:var(--muted)">${esc(o.address)}</div>${noWa(o)?`<div class="nowa"><span>⚠️ العميلة ما دوستش زرار الواتساب — الطلب ما وصلكش هناك</span><a class="sbtn" href="${remindLink(o)}" target="_blank" rel="noopener">💬 كلّمها على واتساب</a></div>`:''}<pre>${esc(o.items)}</pre>
         <div class="top"><b>الإجمالي: ${esc(o.total)} ج.م</b><span style="display:flex;gap:6px">${!o.outcome&&o.status!=='ملغي'?`<button class="sbtn" data-edit-order="${esc(o.order_id)}">✏️ تعديل</button>`:''}<button class="sbtn" data-close="${esc(o.order_id)}" style="${o.outcome?'':'border-color:var(--burg);color:var(--burg)'}">${o.outcome?'✏️ تعديل القفل':'💰 قفل الطلب'}</button><button class="sbtn" data-label="${esc(o.order_id)}">🖨 بوليصة</button><select data-status="${esc(o.order_id)}" data-pay="${esc(o.payment_status||'')}" style="font-family:inherit;padding:5px;border-radius:8px">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></span></div>
         ${o.payment_status&&o.payment_status!=='عند الاستلام'?`<div class="paybox"><span>${o.paid_amount!==''&&o.paid_amount!=null?`وصل: <b>${esc(o.paid_amount)} ج.م</b> — `:''}راجع تطبيق InstaPay/المحفظة واكتب المبلغ اللي وصل فعلًا:</span>
           <input type="number" min="0" inputmode="numeric" id="amt-${esc(o.order_id)}" placeholder="${esc(o.total)}"><button class="sbtn" data-confirm="${esc(o.order_id)}">تأكيد</button></div>`:''}${FSFinance.summary(o)}</div>`).join('')||'مفيش طلبات لسه.';
+      if(typeof noWaOnly!=='undefined'&&noWaOnly)document.querySelectorAll('#oList .order').forEach(el=>{el.style.display=el.querySelector('.nowa')?'':'none';});
     }catch(e){$('#oList').textContent=e.message;}
   }
   $('#refreshOrders').onclick=loadOrders;
+  function noWa(o){return !o.wa_sent&&!o.outcome&&!['ملغي','تم التسليم','مرتجع','تسليم جزئي'].includes(o.status);}
+  function remindLink(o){
+    const prepaid=o.payment_status&&o.payment_status!=='عند الاستلام';
+    let t=`أهلاً ${o.customer_name} 🌸\nمعاكي Fashion Store — وصلنا طلبك رقم ${o.order_id} من الموقع:\n\n${String(o.items||'').replace(/ \[[^\]]+\]/g,'')}\n\nالإجمالي: ${o.total} ج.م (شامل الشحن)\nالعنوان: ${o.governorate} — ${o.address}\n`;
+    if(prepaid&&/insta/i.test(o.payment||'')&&C.INSTAPAY_IPA) t+=`\nطريقة الدفع: InstaPay\nحوّلي على: ${C.INSTAPAY_IPA}${C.INSTAPAY_LINK?'\n'+C.INSTAPAY_LINK:''}${C.PAY_HOLDER_NAME?'\nباسم: '+C.PAY_HOLDER_NAME:''}\n`;
+    else if(prepaid&&C.WALLET_NUMBER) t+=`\nطريقة الدفع: ${C.WALLET_NAME||'محفظة'}\nحوّلي على رقم: ${C.WALLET_NUMBER}${C.PAY_HOLDER_NAME?'\nباسم: '+C.PAY_HOLDER_NAME:''}\n`;
+    t+=prepaid?`\nلو حوّلتي ابعتيلنا سكرين التحويل علشان نأكد الطلب ونشحنه 💙`:`\nنأكد الطلب ونشحنه؟ 💙`;
+    return `https://wa.me/2${String(o.phone).replace(/\D/g,'')}?text=${encodeURIComponent(t)}`;
+  }
   document.addEventListener('click',e=>{const b=e.target.closest('[data-edit-order]');if(!b)return;const o=ordersCache.find(z=>String(z.order_id)===b.dataset.editOrder);if(o)FSOrders.edit(o);});
+  let noWaOnly=false;
+  $('#onlyNoWa').onclick=()=>{noWaOnly=!noWaOnly;$('#onlyNoWa').style.background=noWaOnly?'#FDECEA':'';document.querySelectorAll('#oList .order').forEach(el=>{el.style.display=noWaOnly&&!el.querySelector('.nowa')?'none':'';});};
   $('#mergeSel').onclick=()=>{const ids=selIds();FSOrders.merge(ordersCache.filter(o=>ids.includes(String(o.order_id))));};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-close]');if(!b)return;const o=ordersCache.find(z=>String(z.order_id)===b.dataset.close);if(o)FSFinance.openClose(o,loadOrders);});
   const selIds=()=>[...document.querySelectorAll('.osel:checked')].map(x=>x.value);
