@@ -71,7 +71,7 @@
     document.getElementById('oeBox').innerHTML = `
       <button class="close" data-oe="x" aria-label="إغلاق" style="position:absolute;top:10px;left:10px">×</button>
       <h3>${S.mode === 'merge' ? 'دمج الطلبات في طلب واحد' : 'تعديل الطلب ' + esc(S.orders[0].order_id)}</h3>
-      ${S.mode === 'merge' ? `<div class="oe-info">الطلبات ${S.orders.filter(o => o.order_id !== S.target).map(o => esc(o.order_id)).join('، ')} هتتلغي وكل منتجاتها هتتنقل للطلب الأساسي، والشحن هيتحسب مرة واحدة.</div>
+      ${S.mode === 'merge' ? `<div class="oe-info">الطلبات ${S.orders.filter(o => o.order_id !== S.target).map(o => esc(o.order_id)).join('، ')} هتتشال من الطلبات وكل منتجاتها هتتنقل للطلب الأساسي، والشحن هيتحسب مرة واحدة. (نسخة منها بتتحفظ في شيت Merged للرجوع لها)</div>
         <div class="field"><label>الطلب الأساسي (اللي هيفضل)</label><select data-oe="target">${S.orders.map(o => `<option value="${esc(o.order_id)}" ${o.order_id === S.target ? 'selected' : ''}>${esc(o.order_id)} — ${esc(o.customer_name)} — ${money(o.total)} ج.م</option>`).join('')}</select></div>
         ${phones.length > 1 ? '<div class="oe-warn">الطلبات دي بأرقام موبايل مختلفة — اتأكد إنها لنفس العميلة قبل الدمج.</div>' : ''}` : ''}
       ${S.orders.some(o => o.payment_status && o.payment_status !== 'عند الاستلام') ? '<div class="oe-warn">فيه دفع مقدم (InstaPay/محفظة) — حالة الدفع هتتحسب تاني على الإجمالي الجديد.</div>' : ''}
