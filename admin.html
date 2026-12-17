@@ -59,7 +59,7 @@ body{background:#F4EEE8}
   </form>
 
   <div id="app" class="hidden">
-    <div class="tabs"><button class="tab on" data-tab="products">المنتجات</button><button class="tab" data-tab="orders">الطلبات</button></div>
+    <div class="tabs" style="flex-wrap:wrap"><button class="tab on" data-tab="products">المنتجات</button><button class="tab" data-tab="orders">الطلبات</button><button class="tab" data-tab="expenses">المصروفات</button><button class="tab" data-tab="reports">التقارير</button></div>
 
     <section id="tab-products">
       <div class="panel" id="editor">
@@ -70,6 +70,7 @@ body{background:#F4EEE8}
             <div class="field"><label for="eCat">القسم</label><select id="eCat"></select></div>
             <div class="field"><label for="ePrice">السعر (ج.م)</label><input id="ePrice" type="number" min="0" inputmode="numeric"><span class="ferr"></span></div>
             <div class="field"><label for="eOld">السعر قبل الخصم (اختياري)</label><input id="eOld" type="number" min="0" inputmode="numeric"></div>
+            <div class="field"><label for="eCost">سعر التكلفة للقطعة (ما بيظهرش للعملاء)</label><input id="eCost" type="number" min="0" step="0.5" inputmode="decimal" placeholder="مثال: 450"></div>
             <div class="field"><label for="eSizes">المقاسات (افصل بفاصلة)</label><input id="eSizes" placeholder="M, L, XL">
               <div class="quick" data-target="eSizes"><button type="button">مقاس 1</button><button type="button">مقاس 2</button><button type="button">S</button><button type="button">M</button><button type="button">L</button><button type="button">XL</button><button type="button">2XL</button><button type="button">3XL</button><button type="button">Free Size</button></div></div>
             <div class="field"><label for="eColors">الألوان (افصل بفاصلة)</label><input id="eColors" placeholder="أسود, عنابي, بيج">
@@ -96,6 +97,9 @@ body{background:#F4EEE8}
       </div>
     </section>
 
+    <section id="tab-expenses" class="hidden"></section>
+    <section id="tab-reports" class="hidden"></section>
+
     <section id="tab-orders" class="hidden">
       <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2 style="margin:0;color:var(--burg)">آخر الطلبات</h2>
           <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="sbtn" id="selConfirmed">تحديد المؤكدة</button><button class="sbtn" id="printSel">🖨 طباعة بوالص المحدد (<span id="selCount">0</span>)</button><button class="sbtn" id="refreshOrders">تحديث</button></div></div>
@@ -110,13 +114,15 @@ body{background:#F4EEE8}
 <script src="assets/vendor/JsBarcode.all.min.js"></script>
 <script src="assets/vendor/qrcode.js"></script>
 <script src="assets/labels.js"></script>
+<script src="assets/vendor/xlsx.mini.min.js"></script>
+<script src="assets/finance.js"></script>
 <script>
 (function(){
   const C=window.STORE_CONFIG, $=s=>document.querySelector(s);
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let pass=''; try{pass=sessionStorage.getItem('fs_admin')||''}catch(e){}
   let products=[], images=[], imgColors=[], editing=null, ordersCache=[];
-  const STATUSES=['جديد','مؤكد','تم الشحن','تم التسليم','ملغي','مرتجع'];
+  const STATUSES=['جديد','مؤكد','تم الشحن','تم التسليم','تسليم جزئي','ملغي','مرتجع'];
   let tt; const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),2400)};
 
   async function api(action,data={}){
@@ -124,6 +130,7 @@ body{background:#F4EEE8}
     const j=await r.json(); if(!j.ok) throw new Error(j.error||'حصل خطأ'); return j;
   }
   if(!C.APPS_SCRIPT_URL){$('#noUrl').classList.remove('hidden');return;}
+  FSFinance.init({api,toast});
   $('#eCat').innerHTML=C.CATEGORIES.map(c=>`<option>${esc(c)}</option>`).join('');
 
   async function start(){
@@ -149,7 +156,7 @@ body{background:#F4EEE8}
     $('#pRows').innerHTML=list.map(p=>{const cls=p.status==='متاح'?'ok':p.status==='نفد'?'out':'hid';
       return `<tr><td><img src="${esc(p.images[0]||'assets/icon-color.svg')}" alt=""></td>
       <td><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.code)}${p.featured?' · مميز':''}</small></td>
-      <td class="hide-sm">${esc(p.category)}</td><td>${esc(p.price)}${p.old_price?`<br><s style="color:var(--muted);font-size:12px">${esc(p.old_price)}</s>`:''}</td>
+      <td class="hide-sm">${esc(p.category)}</td><td>${esc(p.price)}${p.old_price?`<br><s style="color:var(--muted);font-size:12px">${esc(p.old_price)}</s>`:''}<br><small style="color:${p.cost?'#1D7A46':'#B42318'}">${p.cost?`تكلفة ${esc(p.cost)} · ربح ${esc(p.price-p.cost)}`:'من غير تكلفة'}</small></td>
       <td><span class="pill ${cls}">${esc(p.status)}</span></td>
       <td style="white-space:nowrap"><button class="sbtn" data-edit="${esc(p.code)}">تعديل</button>
         <button class="sbtn" data-toggle="${esc(p.code)}">${p.status==='نفد'?'متاح':'نفد'}</button>
@@ -157,7 +164,7 @@ body{background:#F4EEE8}
   }
   function fill(p){
     editing=p?p.code:null; $('#edTitle').textContent=p?`تعديل: ${p.name}`:'إضافة منتج جديد';
-    $('#eName').value=p?p.name:''; $('#eCat').value=p?p.category:C.CATEGORIES[0]; $('#ePrice').value=p?p.price:''; $('#eOld').value=p&&p.old_price?p.old_price:'';
+    $('#eName').value=p?p.name:''; $('#eCat').value=p?p.category:C.CATEGORIES[0]; $('#ePrice').value=p?p.price:''; $('#eOld').value=p&&p.old_price?p.old_price:''; $('#eCost').value=p&&p.cost?p.cost:'';
     $('#eSizes').value=p?p.sizes.join(', '):''; $('#eColors').value=p?p.colors.join(', '):''; $('#eDesc').value=p?p.description:'';
     $('#eStatus').value=p?p.status:'متاح'; $('#eSort').value=p?p.sort:0; $('#eFeat').checked=p?!!p.featured:false;
     images=p?[...p.images]:[]; imgColors=p?images.map((_,i)=>(p.img_colors||[])[i]||''):[]; renderImgs(); document.querySelectorAll('.field.bad').forEach(f=>f.classList.remove('bad')); $('#saveErr').textContent='';
@@ -184,7 +191,7 @@ body{background:#F4EEE8}
     e.preventDefault(); let ok=bad('eName',$('#eName').value.trim()?'':'اكتب اسم المنتج'); ok=bad('ePrice',Number($('#ePrice').value)>0?'':'اكتب السعر')&&ok;
     if(!images.length){$('#imgErr').textContent='ضيف صورة واحدة على الأقل';ok=false;}
     if(!ok)return;
-    const p={code:editing||'',name:$('#eName').value.trim(),category:$('#eCat').value,price:Number($('#ePrice').value),old_price:Number($('#eOld').value)||0,
+    const p={code:editing||'',name:$('#eName').value.trim(),category:$('#eCat').value,price:Number($('#ePrice').value),old_price:Number($('#eOld').value)||0,cost:$('#eCost').value===''?'':Number($('#eCost').value),
       sizes:$('#eSizes').value,colors:$('#eColors').value,description:$('#eDesc').value.trim(),images,img_colors:imgColors,status:$('#eStatus').value,featured:$('#eFeat').checked,sort:Number($('#eSort').value)||0};
     $('#saveBtn').disabled=true; $('#saveBtn').textContent='جاري الحفظ...';
     try{ const r=await api('saveProduct',{product:p}); toast(`اتحفظ ✓ (${r.code})`); fill(null); loadProducts(); }
@@ -202,7 +209,8 @@ body{background:#F4EEE8}
       try{await api('saveProduct',{product:{...p,status:p.status==='نفد'?'متاح':'نفد'}});loadProducts();toast('اتعدلت الحالة');}catch(err){toast(err.message);t.disabled=false;}}
     else if(t.dataset.del){const p=products.find(x=>String(x.code)===t.dataset.del);if(!confirm(`حذف "${p.name}" نهائياً؟ (لو عايز تخفيه بس خلي حالته "مخفي")`))return;
       try{await api('deleteProduct',{code:p.code});toast('اتحذف');loadProducts();}catch(err){toast(err.message);}}
-    else if(t.dataset.tab){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));$('#tab-products').classList.toggle('hidden',t.dataset.tab!=='products');$('#tab-orders').classList.toggle('hidden',t.dataset.tab!=='orders');if(t.dataset.tab==='orders')loadOrders();}
+    else if(t.dataset.tab){const k=t.dataset.tab;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));['products','orders','expenses','reports'].forEach(n=>$('#tab-'+n).classList.toggle('hidden',n!==k));
+      if(k==='orders')loadOrders();if(k==='expenses')FSFinance.loadExpenses($('#tab-expenses'));if(k==='reports')FSFinance.loadReports($('#tab-reports'));if(k==='products')FSFinance.resetRates();}
   });
 
   /* orders */
@@ -213,12 +221,13 @@ body{background:#F4EEE8}
       $('#oList').innerHTML=orders.map(o=>`<div class="order"><div class="top"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="osel" value="${esc(o.order_id)}"><b>${esc(o.order_id)} — ${esc(o.customer_name)}</b></label><span>${esc(new Date(o.date).toLocaleString('ar-EG'))}</span></div>
         <div>📱 <a href="https://wa.me/2${esc(String(o.phone).replace(/\D/g,''))}" target="_blank" rel="noopener">${esc(o.phone)}</a> · ${esc(o.governorate)} · ${esc(o.payment)}${o.payment_status?` <span class="pill ${o.payment_status==='عند الاستلام'?'hid':o.payment_status==='مدفوع بالكامل'?'ok':'out'}">${esc(o.payment_status)}</span>`:''}</div>
         <div style="color:var(--muted)">${esc(o.address)}</div><pre>${esc(o.items)}</pre>
-        <div class="top"><b>الإجمالي: ${esc(o.total)} ج.م</b><span style="display:flex;gap:6px"><button class="sbtn" data-label="${esc(o.order_id)}">🖨 بوليصة</button><select data-status="${esc(o.order_id)}" data-pay="${esc(o.payment_status||'')}" style="font-family:inherit;padding:5px;border-radius:8px">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></span></div>
+        <div class="top"><b>الإجمالي: ${esc(o.total)} ج.م</b><span style="display:flex;gap:6px"><button class="sbtn" data-close="${esc(o.order_id)}" style="${o.outcome?'':'border-color:var(--burg);color:var(--burg)'}">${o.outcome?'✏️ تعديل القفل':'💰 قفل الطلب'}</button><button class="sbtn" data-label="${esc(o.order_id)}">🖨 بوليصة</button><select data-status="${esc(o.order_id)}" data-pay="${esc(o.payment_status||'')}" style="font-family:inherit;padding:5px;border-radius:8px">${STATUSES.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></span></div>
         ${o.payment_status&&o.payment_status!=='عند الاستلام'?`<div class="paybox"><span>${o.paid_amount!==''&&o.paid_amount!=null?`وصل: <b>${esc(o.paid_amount)} ج.م</b> — `:''}راجع تطبيق InstaPay/المحفظة واكتب المبلغ اللي وصل فعلًا:</span>
-          <input type="number" min="0" inputmode="numeric" id="amt-${esc(o.order_id)}" placeholder="${esc(o.total)}"><button class="sbtn" data-confirm="${esc(o.order_id)}">تأكيد</button></div>`:''}</div>`).join('')||'مفيش طلبات لسه.';
+          <input type="number" min="0" inputmode="numeric" id="amt-${esc(o.order_id)}" placeholder="${esc(o.total)}"><button class="sbtn" data-confirm="${esc(o.order_id)}">تأكيد</button></div>`:''}${FSFinance.summary(o)}</div>`).join('')||'مفيش طلبات لسه.';
     }catch(e){$('#oList').textContent=e.message;}
   }
   $('#refreshOrders').onclick=loadOrders;
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-close]');if(!b)return;const o=ordersCache.find(z=>String(z.order_id)===b.dataset.close);if(o)FSFinance.openClose(o,loadOrders);});
   const selIds=()=>[...document.querySelectorAll('.osel:checked')].map(x=>x.value);
   const updSel=()=>{$('#selCount').textContent=selIds().length;};
   document.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('osel'))updSel();});
