@@ -246,6 +246,7 @@
     // save customer info on this device for next time
     store.set('fs_customer', { name: o.customer_name, phone: o.phone, phone2: o.phone2, gov: o.governorate, address: o.address });
     // log the order to the Google Sheet (fire-and-forget, survives page navigation)
+    o.wa_redirect = payKind(o.payment) === 'cod' || !payReady(payKind(o.payment)); // WhatsApp opens immediately
     if (C.APPS_SCRIPT_URL) {
       try { fetch(C.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'order', order: o }) }); } catch (e) {}
     }
